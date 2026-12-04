@@ -5,7 +5,7 @@ Einkaufslisten-Verwaltung
 ==========================
 Konsolenbasiertes Python-Programm zur Verwaltung einer Einkaufsliste.
 
-Datenmodell pro Produkt (vgl. Projektplanung, Aufgabe 2):
+Datenmodell pro Produkt :
     - name    (str)   : Name des Produkts, z. B. "Milch"
     - menge   (float) : Menge des Produkts, z. B. 2.0
     - einheit (str)   : Einheit der Menge, z. B. "l", "kg", "Stück"
