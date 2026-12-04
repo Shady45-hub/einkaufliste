@@ -8,7 +8,7 @@ class ProduktNichtGefundenError(Exception):
 
 
 # --------------------------------------------------------------------------
-# Speichern und Laden (Aufgabe 2 / Funktionsplanung Aufgabe 4)
+# Speichern und Laden
 # --------------------------------------------------------------------------
 
 def liste_laden(dateiname):
@@ -21,8 +21,7 @@ def liste_laden(dateiname):
     Ausgabe:
         list: Liste von Produkt-Dictionaries. Existiert die Datei nicht
         oder ist sie beschädigt (fehlerhaftes JSON), wird eine leere Liste
-        zurückgegeben, statt das Programm abstürzen zu lassen
-        (siehe Randfälle, Aufgabe 5).
+        zurückgegeben, statt das Programm abstürzen zu lassen.
     """
     if not os.path.exists(dateiname):
         return []
@@ -69,7 +68,6 @@ def eingabe_pruefen(name, menge):
     Löst:
         ValueError mit verständlicher Fehlermeldung, falls der Name leer
         ist oder die Menge nicht numerisch bzw. nicht positiv ist
-        (siehe Fehlerfälle, Aufgabe 5).
     """
     if not name or not name.strip():
         raise ValueError("Der Produktname darf nicht leer sein.")
@@ -259,7 +257,7 @@ def zeige_offene_produkte(liste):
 
 
 # --------------------------------------------------------------------------
-# Benutzerführung (Aufgabe 3 der Planung)
+# Benutzerführung
 #
 # Feedback-Umsetzung: Das Hauptmenü zeigt jetzt bei jedem Aufruf den
 # vollständigen, klar nummerierten Optionstext an (statt nur eine
@@ -288,7 +286,7 @@ def hauptmenue_anzeigen():
     Ausgabe:
         int: gewählte Menüoption (1-8)
 
-    Fehlerfall (Aufgabe 5): Bei unbekanntem Menübefehl wird ein Hinweis
+    Fehlerfall : Bei unbekanntem Menübefehl wird ein Hinweis
     auf gültige Befehle ausgegeben und die Eingabe erneut abgefragt,
     statt das Programm abstürzen zu lassen.
     """
