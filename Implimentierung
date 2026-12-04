@@ -1,0 +1,401 @@
+import json
+import os
+
+
+class ProduktNichtGefundenError(Exception):
+    """Wird ausgelöst, wenn ein Produktname in der Liste nicht existiert."""
+    pass
+
+
+# --------------------------------------------------------------------------
+# Speichern und Laden (Aufgabe 2 / Funktionsplanung Aufgabe 4)
+# --------------------------------------------------------------------------
+
+def liste_laden(dateiname):
+    """
+    Lädt die Einkaufsliste aus einer JSON-Datei.
+
+    Eingabe:
+        dateiname (str): Pfad zur JSON-Datei
+
+    Ausgabe:
+        list: Liste von Produkt-Dictionaries. Existiert die Datei nicht
+        oder ist sie beschädigt (fehlerhaftes JSON), wird eine leere Liste
+        zurückgegeben, statt das Programm abstürzen zu lassen
+        (siehe Randfälle, Aufgabe 5).
+    """
+    if not os.path.exists(dateiname):
+        return []
+    try:
+        with open(dateiname, "r", encoding="utf-8") as datei:
+            inhalt = json.load(datei)
+            if not isinstance(inhalt, list):
+                return []
+            return inhalt
+    except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+        return []
+
+
+def liste_speichern(dateiname, liste):
+    """
+    Speichert die Einkaufsliste als JSON-Datei.
+
+    Eingabe:
+        dateiname (str): Zielpfad
+        liste (list): Liste von Produkt-Dictionaries
+
+    Ausgabe:
+        None (Datei wird geschrieben)
+    """
+    with open(dateiname, "w", encoding="utf-8") as datei:
+        json.dump(liste, datei, ensure_ascii=False, indent=2)
+
+
+# --------------------------------------------------------------------------
+# Validierung (Hilfsfunktion "eingabe_pruefen" laut Planung, Zusammenspiel)
+# --------------------------------------------------------------------------
+
+def eingabe_pruefen(name, menge):
+    """
+    Prüft, ob Produktname und Menge gültig sind.
+
+    Eingabe:
+        name (str)
+        menge (float oder str): wird bei Bedarf in float umgewandelt
+
+    Ausgabe:
+        float: die geprüfte, umgewandelte Menge
+
+    Löst:
+        ValueError mit verständlicher Fehlermeldung, falls der Name leer
+        ist oder die Menge nicht numerisch bzw. nicht positiv ist
+        (siehe Fehlerfälle, Aufgabe 5).
+    """
+    if not name or not name.strip():
+        raise ValueError("Der Produktname darf nicht leer sein.")
+    try:
+        menge_zahl = float(menge)
+    except (TypeError, ValueError):
+        raise ValueError(f"Die Menge '{menge}' ist keine gültige Zahl.")
+    if menge_zahl <= 0:
+        raise ValueError("Die Menge muss größer als 0 sein.")
+    return menge_zahl
+
+
+def _produkt_finden(liste, name):
+    """
+    Interne Hilfsfunktion: sucht ein Produkt anhand des Namens (Groß-/
+    Kleinschreibung wird ignoriert).
+
+    Ausgabe:
+        dict oder None
+    """
+    name_normalisiert = name.strip().lower()
+    for produkt in liste:
+        if produkt["name"].strip().lower() == name_normalisiert:
+            return produkt
+    return None
+
+
+# --------------------------------------------------------------------------
+# Bearbeitungsfunktionen
+# --------------------------------------------------------------------------
+
+def produkt_hinzufuegen(liste, name, menge, einheit):
+    """
+    Fügt ein neues Produkt zur Liste hinzu.
+
+    Eingabe:
+        liste (list)
+        name (str)
+        menge (float oder str)
+        einheit (str): z. B. "l", "kg", "Stück"
+
+    Ausgabe:
+        list: aktualisierte Liste
+
+    Löst:
+        ValueError, falls Name leer oder Menge ungültig ist.
+
+    Randfall (Aufgabe 5): Existiert bereits ein Produkt mit demselben
+    Namen, wird KEIN zweiter Eintrag angelegt. Stattdessen wird die
+    Menge zum vorhandenen Eintrag addiert (die Einheit des bereits
+    vorhandenen Eintrags bleibt dabei maßgeblich).
+    """
+    menge_zahl = eingabe_pruefen(name, menge)
+    name = name.strip()
+    einheit = einheit.strip() if einheit and einheit.strip() else "Stück"
+
+    vorhandenes_produkt = _produkt_finden(liste, name)
+    if vorhandenes_produkt is not None:
+        vorhandenes_produkt["menge"] += menge_zahl
+        return liste
+
+    liste.append({
+        "name": name,
+        "menge": menge_zahl,
+        "einheit": einheit,
+        "gekauft": False,
+    })
+    return liste
+
+
+def produkt_entfernen(liste, name):
+    """
+    Entfernt ein Produkt anhand des Namens aus der Liste.
+
+    Eingabe:
+        liste (list), name (str)
+
+    Ausgabe:
+        list: aktualisierte Liste
+
+    Löst:
+        ProduktNichtGefundenError, falls kein Produkt mit diesem Namen
+        existiert (siehe Fehlerfälle, Aufgabe 5).
+
+    Hinweis: Die eigentliche Sicherheitsabfrage ("Wirklich löschen? j/n")
+    erfolgt in hauptprogramm(), nicht in dieser Funktion, damit die
+    Funktion unabhängig und ohne Nutzereingabe testbar bleibt.
+    """
+    produkt = _produkt_finden(liste, name)
+    if produkt is None:
+        raise ProduktNichtGefundenError(f"Produkt '{name}' wurde nicht gefunden.")
+    liste.remove(produkt)
+    return liste
+
+
+def produkt_als_gekauft_markieren(liste, name):
+    """
+    Markiert ein Produkt als gekauft (Kaufstatus -> True).
+
+    Eingabe:
+        liste (list), name (str)
+
+    Ausgabe:
+        list: aktualisierte Liste
+
+    Löst:
+        ProduktNichtGefundenError, falls das Produkt nicht existiert.
+    """
+    produkt = _produkt_finden(liste, name)
+    if produkt is None:
+        raise ProduktNichtGefundenError(f"Produkt '{name}' wurde nicht gefunden.")
+    produkt["gekauft"] = True
+    return liste
+
+
+# --------------------------------------------------------------------------
+# Anzeigefunktionen
+# --------------------------------------------------------------------------
+
+def _formatiere_menge(menge):
+    """Interne Hilfsfunktion: zeigt ganze Zahlen ohne Nachkommastelle."""
+    if float(menge).is_integer():
+        return str(int(menge))
+    return str(menge)
+
+
+def _formatiere_produkt(produkt):
+    """Interne Hilfsfunktion: formatiert eine einzelne Produktzeile."""
+    status = "gekauft" if produkt["gekauft"] else "offen"
+    menge_text = f"{_formatiere_menge(produkt['menge'])} {produkt['einheit']}"
+    return f"  - {produkt['name']}: {menge_text} ({status})"
+
+
+def zeige_alle_produkte(liste):
+    """
+    Gibt alle Produkte auf der Konsole aus.
+
+    Eingabe:
+        liste (list)
+
+    Ausgabe:
+        str: der ausgegebene Text (zusätzlich zur Konsolenausgabe, damit
+        die Funktion automatisiert testbar ist, ohne stdout abzufangen)
+
+    Randfall (Aufgabe 5): Bei leerer Liste erscheint die Meldung
+    "Die Einkaufsliste ist leer." statt einer leeren/fehlerhaften Ausgabe.
+    """
+    if not liste:
+        text = "Die Einkaufsliste ist leer."
+        print(text)
+        return text
+
+    zeilen = ["Alle Produkte:"]
+    for produkt in liste:
+        zeilen.append(_formatiere_produkt(produkt))
+    text = "\n".join(zeilen)
+    print(text)
+    return text
+
+
+def zeige_offene_produkte(liste):
+    """
+    Gibt nur die noch nicht gekauften Produkte aus.
+
+    Eingabe:
+        liste (list)
+
+    Ausgabe:
+        str: der ausgegebene Text
+
+    Randfall (Aufgabe 5): Gibt es keine offenen Produkte (leere Liste oder
+    alle bereits gekauft), erscheint eine entsprechende Meldung statt
+    einer leeren Ausgabe.
+    """
+    offene = [produkt for produkt in liste if not produkt["gekauft"]]
+    if not offene:
+        text = "Es gibt keine noch zu kaufenden Produkte."
+        print(text)
+        return text
+
+    zeilen = ["Noch zu kaufen:"]
+    for produkt in offene:
+        zeilen.append(_formatiere_produkt(produkt))
+    text = "\n".join(zeilen)
+    print(text)
+    return text
+
+
+# --------------------------------------------------------------------------
+# Benutzerführung (Aufgabe 3 der Planung)
+#
+# Feedback-Umsetzung: Das Hauptmenü zeigt jetzt bei jedem Aufruf den
+# vollständigen, klar nummerierten Optionstext an (statt nur eine
+# Kurzabfrage), und jede Aktion gibt eine explizite Bestätigungs- oder
+# Fehlermeldung aus, bevor zum Menü zurückgekehrt wird.
+# --------------------------------------------------------------------------
+
+HAUPTMENUE_TEXT = """
+========== Einkaufslisten-Verwaltung ==========
+ 1) Produkt hinzufügen
+ 2) Produkt entfernen
+ 3) Produkt als gekauft markieren
+ 4) Alle Produkte anzeigen
+ 5) Noch zu kaufende Produkte anzeigen
+ 6) Einkaufsliste speichern
+ 7) Einkaufsliste laden
+ 8) Programm beenden
+=================================================
+"""
+
+
+def hauptmenue_anzeigen():
+    """
+    Zeigt das Hauptmenü an und liest eine gültige Auswahl (1-8) ein.
+
+    Ausgabe:
+        int: gewählte Menüoption (1-8)
+
+    Fehlerfall (Aufgabe 5): Bei unbekanntem Menübefehl wird ein Hinweis
+    auf gültige Befehle ausgegeben und die Eingabe erneut abgefragt,
+    statt das Programm abstürzen zu lassen.
+    """
+    print(HAUPTMENUE_TEXT)
+    while True:
+        auswahl = input("Bitte wähle eine Option (1-8): ").strip()
+        if auswahl in {str(n) for n in range(1, 9)}:
+            return int(auswahl)
+        print("Ungültige Eingabe. Bitte eine Zahl zwischen 1 und 8 eingeben.")
+
+
+def _eingabe_menge():
+    """
+    Interne Hilfsfunktion: fragt wiederholt nach einer gültigen,
+    positiven Menge, bis eine gültige Eingabe erfolgt
+    (Fehlerfall-Behandlung).
+    """
+    while True:
+        wert = input("Menge (Zahl, z. B. 2): ").strip()
+        try:
+            menge = float(wert)
+            if menge <= 0:
+                raise ValueError
+            return menge
+        except ValueError:
+            print("Ungültige Menge. Bitte eine positive Zahl eingeben.")
+
+
+def hauptprogramm(dateiname="einkaufsliste.json"):
+    """
+    Steuert den gesamten Programmablauf (vgl. Aufgabe 3, Punkt 10 "Ablauf"
+    der Planung):
+
+        Programm starten -> Liste laden -> Hauptmenü anzeigen ->
+        Option auswählen -> Rückfragen beantworten -> Aktion durchführen ->
+        Ergebnis anzeigen -> zurück zum Hauptmenü -> ... -> Programm beenden
+
+    Eingabe:
+        dateiname (str): Datei, aus der geladen und in die gespeichert wird
+
+    Ausgabe:
+        None
+    """
+    liste = liste_laden(dateiname)
+    print(f"{len(liste)} Produkt(e) aus '{dateiname}' geladen.")
+
+    while True:
+        auswahl = hauptmenue_anzeigen()
+
+        if auswahl == 1:  # Produkt hinzufügen
+            name = input("Produktname: ").strip()
+            menge = _eingabe_menge()
+            einheit = input(
+                "Einheit (z. B. l, kg, Stück; leer lassen für 'Stück'): "
+            ).strip()
+            try:
+                produkt_hinzufuegen(liste, name, menge, einheit)
+                print(f"'{name}' wurde hinzugefügt.")
+            except ValueError as fehler:
+                print(f"Fehler: {fehler}")
+
+        elif auswahl == 2:  # Produkt entfernen
+            name = input("Name des zu entfernenden Produkts: ").strip()
+            bestaetigung = input(
+                f"'{name}' wirklich entfernen? (j/n): "
+            ).strip().lower()
+            if bestaetigung == "j":
+                try:
+                    produkt_entfernen(liste, name)
+                    print(f"'{name}' wurde entfernt.")
+                except ProduktNichtGefundenError as fehler:
+                    print(f"Fehler: {fehler}")
+            else:
+                print("Vorgang abgebrochen.")
+
+        elif auswahl == 3:  # Als gekauft markieren
+            name = input("Name des gekauften Produkts: ").strip()
+            try:
+                produkt_als_gekauft_markieren(liste, name)
+                print(f"'{name}' wurde als gekauft markiert.")
+            except ProduktNichtGefundenError as fehler:
+                print(f"Fehler: {fehler}")
+
+        elif auswahl == 4:  # Alle anzeigen
+            zeige_alle_produkte(liste)
+
+        elif auswahl == 5:  # Offene anzeigen
+            zeige_offene_produkte(liste)
+
+        elif auswahl == 6:  # Speichern
+            liste_speichern(dateiname, liste)
+            print(f"Liste wurde in '{dateiname}' gespeichert.")
+
+        elif auswahl == 7:  # Laden
+            liste = liste_laden(dateiname)
+            print(f"{len(liste)} Produkt(e) aus '{dateiname}' geladen.")
+
+        elif auswahl == 8:  # Beenden
+            speichern = input(
+                "Vor dem Beenden speichern? (j/n): "
+            ).strip().lower()
+            if speichern == "j":
+                liste_speichern(dateiname, liste)
+                print(f"Liste wurde in '{dateiname}' gespeichert.")
+            print("Programm wird beendet. Auf Wiedersehen!")
+            break
+
+
+if __name__ == "__main__":
+    hauptprogramm()
